@@ -19,42 +19,35 @@ def health_check():
 
 @app.post("/upload")
 async def upload_pdf(file: UploadFile):
-    # Validation A: Check File Extension / Content Type
+    # Validation A: Extension check (unchanged)
     if not file.filename.lower().endswith(".pdf"):
-        # HTTP 415 is explicitly for "Unsupported Media Type"
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
             detail="Invalid file type. Only PDF files are allowed."
         )
 
-    # Validation B: Smart File Size Check (Answers Question 1)
-    # We move the stream cursor to the end (0 bytes from position 2, the end) to find the size
-    await file.seek(0, 2)
-    file_size = await file.tell()
-    await file.seek(0)  # CRITICAL: Reset cursor back to start so we can read it later
-
-    if file_size > MAX_FILE_SIZE:
-        # HTTP 413 is explicitly for "Payload Too Large"
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail="File is too large. Maximum allowed size is 5MB."
-        )
-
-    # Unique Filename Strategy: Prepending a UUIDv4 prevents identical names from colliding
-    unique_filename = f"{uuid.uuid4()}_{file.filename}"
+    safe_original_name = Path(file.filename).name
+    extension = Path(safe_original_name).suffix.lower()
+    unique_filename = f"{uuid.uuid4()}{extension}"
     destination_path = UPLOAD_DIR / unique_filename
-
-    # Ensure the target directory exists on disk
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Safe Writing & Error Cleanup (Answers Question 3)
+    total_size = 0
     try:
         with open(destination_path, "wb") as buffer:
-            # Streaming the file chunks keeps memory footprints low
-            while chunk := await file.read(64 * 1024):  # Read in 64KB pieces
+            while chunk := await file.read(64 * 1024):
+                total_size += len(chunk)
+                if total_size > MAX_FILE_SIZE:
+                    buffer.close()
+                    destination_path.unlink()  # delete the partial file
+                    raise HTTPException(
+                        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                        detail="File is too large. Maximum allowed size is 5MB."
+                    )
                 buffer.write(chunk)
+    except HTTPException:
+        raise  # re-raise our own validation errors as-is, don't treat them as write failures
     except Exception as e:
-        # If writing fails midway, delete the partial/corrupt file immediately
         if destination_path.exists():
             destination_path.unlink()
         raise HTTPException(
@@ -62,8 +55,7 @@ async def upload_pdf(file: UploadFile):
             detail=f"An error occurred while saving the file: {str(e)}"
         )
 
-    # Return success payload
-    size_in_kb = round(file_size / 1024, 2)
+    size_in_kb = round(total_size / 1024, 2)
     return {
         "filename": unique_filename,
         "original_filename": file.filename,
