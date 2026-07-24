@@ -3,12 +3,11 @@ import uuid
 from pathlib import Path
 from fastapi import FastAPI, UploadFile, HTTPException, status
 from app.services.pdf_service import extract_text_from_pdf
+from app.services.chunking_service import chunk_text
 
 app = FastAPI()
 
 # 1. Where the path comes from:
-# Currently using pathlib to find the root directory automatically relative to this file.
-# In the future, this string configuration should be moved to app/core/config.py
 BASE_DIR = Path(__file__).resolve().parent.parent
 UPLOAD_DIR = BASE_DIR / "data"
 
@@ -43,12 +42,15 @@ async def upload_pdf(file: UploadFile):
     destination_path = UPLOAD_DIR / unique_filename
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
-
     try:
         with open(destination_path, "wb") as buffer:
             while chunk := await file.read(64 * 1024):
                 buffer.write(chunk)
-        parsed_data = extract_text_from_pdf(destination_path)
+        
+        # Extract pages and chunk text
+# Extract pages and chunk text
+        parsed_pages = extract_text_from_pdf(destination_path)
+        chunks = chunk_text(parsed_pages, filename=unique_filename, chunk_size=1000, overlap=200)
 
     except HTTPException:
         if destination_path.exists():
@@ -63,9 +65,10 @@ async def upload_pdf(file: UploadFile):
     size_in_kb = round(file.size / 1024, 2)
     return {
         "filename": unique_filename,
-                     "original_filename": file.filename,
+        "original_filename": file.filename,
         "size_kb": size_in_kb,
-        "total_pages": len(parsed_data),
-        "pages": parsed_data,
-        "status": "uploaded and parsed successfully",
+        "total_pages": len(parsed_pages),
+        "total_chunks": len(chunks),
+        "chunks": chunks,
+        "status": "uploaded, parsed, and chunked successfully",
     }
