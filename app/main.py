@@ -4,10 +4,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI, UploadFile, HTTPException, status
 
+# Import your services
 from app.services.pdf_service import extract_text_from_pdf
 from app.services.chunking_service import chunk_text
 from app.services.embedding_service import generate_embeddings, get_embedding_model
-
+# NEW: Import the ChromaDB storage function
+from app.services.vector_store_service import store_chunks
 
 # 1. Define Modern FastAPI Lifespan Context Manager
 @asynccontextmanager
@@ -19,13 +21,13 @@ async def lifespan(app: FastAPI):
     
     yield  # Application receives requests here
     
-    # RUNS ON SHUTDOWN (Optional cleanup)
+    # RUNS ON SHUTDOWN
     print("\n[SHUTDOWN] Cleaning up resources...")
-
 
 # 2. Pass lifespan to FastAPI initialization
 app = FastAPI(lifespan=lifespan)
 
+# Base Paths
 BASE_DIR = Path(__file__).resolve().parent.parent
 UPLOAD_DIR = BASE_DIR / "data"
 MAX_FILE_SIZE = 3 * 1024 * 1024  # 3MB limit
@@ -38,18 +40,21 @@ def health_check():
 
 @app.post("/upload")
 async def upload_pdf(file: UploadFile):
+    # Validation A: Extension check
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
             detail="Invalid file type. Only PDF files are allowed.",
         )
 
+    # Validation B: Size check BEFORE processing starts
     if file.size > MAX_FILE_SIZE:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail=f"File is too large. Maximum allowed size is {MAX_FILE_SIZE / (1024 * 1024)}MB.",
         )
 
+    # Generate filenames and paths
     safe_original_name = Path(file.filename).name
     extension = Path(safe_original_name).suffix.lower()
     unique_filename = f"{uuid.uuid4()}{extension}"
@@ -73,8 +78,11 @@ async def upload_pdf(file: UploadFile):
             overlap=200,
         )
 
-        # Step 4: Generate 384-dim embeddings (Model is already warm in RAM!)
+        # Step 4: Generate 384-dim embeddings 
         enriched_chunks = generate_embeddings(chunks)
+        
+        # Step 5: Store in ChromaDB (NEW)
+        store_chunks(enriched_chunks)
 
     except HTTPException:
         if destination_path.exists():
@@ -86,27 +94,11 @@ async def upload_pdf(file: UploadFile):
             destination_path.unlink()
         raise HTTPException(status_code=500, detail=str(e))
 
-    size_in_kb = round(file.size / 1024, 2)
-    vector_dim = len(enriched_chunks[0]["embedding"]) if enriched_chunks else 0
-
-    clean_chunks_for_response = [
-        {
-            "id": c["id"],
-            "page_number": c["page_number"],
-            "chunk_index": c["chunk_index"],
-            "text": c["text"],
-            "has_embedding": "embedding" in c,
-        }
-        for c in enriched_chunks
-    ]
-
+    # NEW: Cleaned up JSON response (No more giant lists of embeddings!)
     return {
         "filename": unique_filename,
         "original_filename": file.filename,
-        "size_kb": size_in_kb,
         "total_pages": len(parsed_pages),
-        "total_chunks": len(enriched_chunks),
-        "vector_dimension": vector_dim,
-        "chunks": clean_chunks_for_response,
-        "status": "uploaded, parsed, chunked, and embedded successfully",
+        "chunks_stored": len(enriched_chunks),
+        "status": "Success: File processed and stored in ChromaDB."
     }

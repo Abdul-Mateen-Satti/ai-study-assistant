@@ -34,6 +34,7 @@ def chunk_text(
 
             chunks.append({
                 "id": f"{filename}_p{page_number}_c{chunk_idx}",
+                "filename": filename,
                 "page_number": page_number,
                 "chunk_index": chunk_idx,
                 "text": chunk_str,
