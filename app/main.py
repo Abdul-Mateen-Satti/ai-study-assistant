@@ -3,6 +3,7 @@ import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI, UploadFile, HTTPException, status
+from pydantic import BaseModel , Field
 
 # Import your services
 from app.services.pdf_service import extract_text_from_pdf
@@ -10,6 +11,7 @@ from app.services.chunking_service import chunk_text
 from app.services.embedding_service import generate_embeddings, get_embedding_model
 # NEW: Import the ChromaDB storage function
 from app.services.vector_store_service import store_chunks
+from app.services.retrieval_service import retrieve_relevant_chunks
 
 # 1. Define Modern FastAPI Lifespan Context Manager
 @asynccontextmanager
@@ -102,3 +104,34 @@ async def upload_pdf(file: UploadFile):
         "chunks_stored": len(enriched_chunks),
         "status": "Success: File processed and stored in ChromaDB."
     }
+
+# Define the expected JSON payload shape
+class AskRequest(BaseModel):
+    question: str
+    top_k: int = Field(default=5, ge=1, le=20)  # must be between 1 and 20
+
+# ... (keep your existing endpoints like /upload here) ...
+
+@app.post("/ask")
+async def ask_question(request: AskRequest):
+    """
+    Retrieves the most relevant document chunks for a given question.
+    """
+    if not request.question.strip():
+        raise HTTPException(status_code=400, detail="Question cannot be empty.")
+        
+    try:
+        # Fetch matching chunks from ChromaDB
+        relevant_chunks = retrieve_relevant_chunks(
+            question=request.question, 
+            top_k=request.top_k
+        )
+        
+        return {
+            "question": request.question,
+            "top_k": request.top_k,
+            "retrieved_chunks": relevant_chunks
+        }
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
