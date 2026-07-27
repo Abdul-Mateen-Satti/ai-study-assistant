@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Study Assistant</title>
+    <style>
+        /* A tiny bit of CSS just to keep it readable, no fancy frameworks */
+        body { font-family: sans-serif; max-width: 800px; margin: 40px auto; padding: 20px; line-height: 1.6; }
+        .section { border: 1px solid #ccc; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
+        button { padding: 8px 16px; cursor: pointer; }
+        input[type="text"] { width: 70%; padding: 8px; }
+        #loading { display: none; color: #0066cc; font-weight: bold; margin-top: 10px; }
+        #answer-box { display: none; background: #f9f9f9; padding: 15px; border-left: 4px solid #0066cc; margin-top: 15px; }
+    </style>
+</head>
+<body>
+
+    <h1>📚 AI Study Assistant</h1>
+
+    <!-- Upload Section -->
+    <div class="section">
+        <h2>1. Upload Document</h2>
+        <input type="file" id="pdf-upload" accept=".pdf">
+        <button onclick="uploadPDF()">Upload</button>
+        <p id="upload-status"></p>
+    </div>
+
+    <!-- Ask Section -->
+    <div class="section">
+        <h2>2. Ask a Question</h2>
+        <input type="text" id="question-input" placeholder="What is the plagiarism policy?">
+        <button onclick="askQuestion()">Ask</button>
+        
+        <div id="loading">🤔 Thinking... searching the document...</div>
+        
+        <div id="answer-box">
+            <h3>Answer:</h3>
+            <p id="answer-text"></p>
+            <p id="citations-text" style="font-size: 0.9em; color: #555; font-style: italic;"></p>
+        </div>
+    </div>
+
+    <script>
+        // --- UPLOAD LOGIC ---
+        async function uploadPDF() {
+            const fileInput = document.getElementById('pdf-upload');
+            const statusText = document.getElementById('upload-status');
+            
+            if (fileInput.files.length === 0) {
+                statusText.innerText = "❌ Please select a file first.";
+                return;
+            }
+
+            statusText.innerText = "⏳ Uploading and processing chunks...";
+            
+            // Build the FormData object exactly how Swagger UI does it for a file upload
+            const formData = new FormData();
+            formData.append("file", fileInput.files[0]);
+
+            try {
+                // Call our local FastAPI endpoint
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const result = await response.json();
+
+                if (response.ok) {
+                    statusText.innerText = `✅ Success! Stored ${result.chunks_stored} chunks from ${result.original_filename}.`;
+                } else {
+                    statusText.innerText = `❌ Error: ${result.detail}`;
+                }
+            } catch (error) {
+                statusText.innerText = `❌ Network Error: ${error.message}`;
+            }
+        }
+
+        // --- ASK LOGIC ---
+        async function askQuestion() {
+            const questionInput = document.getElementById('question-input').value;
+            const loadingIndicator = document.getElementById('loading');
+            const answerBox = document.getElementById('answer-box');
+            const answerText = document.getElementById('answer-text');
+            const citationsText = document.getElementById('citations-text');
+
+            if (!questionInput.trim()) {
+                alert("Please enter a question.");
+                return;
+            }
+
+            // Reset UI
+            answerBox.style.display = "none";
+            loadingIndicator.style.display = "block";
+
+            try {
+                // Call our local FastAPI endpoint with JSON data
+                const response = await fetch('/ask', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        question: questionInput, 
+                        top_k: 5 
+                    })
+                });
+
+                const result = await response.json();
+                
+                // Hide loading, show results
+                loadingIndicator.style.display = "none";
+                answerBox.style.display = "block";
+
+                if (response.ok) {
+                    answerText.innerText = result.answer;
+                    citationsText.innerText = result.citations ? result.citations : "";
+                } else {
+                    answerText.innerText = `❌ Error: ${result.detail}`;
+                    citationsText.innerText = "";
+                }
+            } catch (error) {
+                loadingIndicator.style.display = "none";
+                answerBox.style.display = "block";
+                answerText.innerText = `❌ Network Error: ${error.message}`;
+                citationsText.innerText = "";
+            }
+        }
+    </script>
+</body>
+</html>

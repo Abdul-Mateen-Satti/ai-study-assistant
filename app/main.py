@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI, UploadFile, HTTPException, status
 from pydantic import BaseModel , Field
+from fastapi.staticfiles import StaticFiles
 
 # Import your services
 from app.services.pdf_service import extract_text_from_pdf
@@ -13,6 +14,10 @@ from app.services.embedding_service import generate_embeddings, get_embedding_mo
 from app.services.vector_store_service import store_chunks
 from app.services.retrieval_service import retrieve_relevant_chunks , store_chunks
 from app.services.llm_service import generate_answer
+
+
+os.makedirs("static", exist_ok=True)
+
 
 # 1. Define Modern FastAPI Lifespan Context Manager
 @asynccontextmanager
@@ -171,3 +176,8 @@ async def ask_question(request: AskRequest):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+    
+
+
+
+app.mount("/", StaticFiles(directory="static" , html=True), name="static")
