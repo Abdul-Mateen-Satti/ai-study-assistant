@@ -11,15 +11,14 @@ from app.services.chunking_service import chunk_text
 from app.services.embedding_service import generate_embeddings, get_embedding_model
 # NEW: Import the ChromaDB storage function
 from app.services.vector_store_service import store_chunks
-from app.services.retrieval_service import retrieve_relevant_chunks
+from app.services.retrieval_service import retrieve_relevant_chunks , store_chunks
+from app.services.llm_service import generate_answer
 
 # 1. Define Modern FastAPI Lifespan Context Manager
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # RUNS ON STARTUP: Pre-load the embedding model into RAM
-    print("\n[STARTUP] Loading SentenceTransformer model into RAM...")
     get_embedding_model()
-    print("[STARTUP] Model loaded and ready! App is accepting requests.\n")
     
     yield  # Application receives requests here
     
@@ -115,23 +114,60 @@ class AskRequest(BaseModel):
 @app.post("/ask")
 async def ask_question(request: AskRequest):
     """
-    Retrieves the most relevant document chunks for a given question.
+    Retrieves relevant chunks and generates an LLM answer based ONLY on that context.
     """
     if not request.question.strip():
         raise HTTPException(status_code=400, detail="Question cannot be empty.")
         
     try:
-        # Fetch matching chunks from ChromaDB
+        # 1. Fetch matching chunks from ChromaDB
         relevant_chunks = retrieve_relevant_chunks(
             question=request.question, 
             top_k=request.top_k
         )
         
+        # 2. Handle the case where no context is found
+        if not relevant_chunks:
+            return {
+                "question": request.question,
+                "answer": "I cannot answer this based on the provided document.",
+                "citations": ""
+            }
+            
+        # 3. Generate the answer using LLM (Groq)
+        llm_answer = generate_answer(request.question, relevant_chunks)
+        
+        # Suppress citations if the LLM triggered a refusal
+        REFUSAL_STRING = "I cannot answer this based on the provided document."
+        if llm_answer == REFUSAL_STRING:
+            return {
+                "question": request.question,
+                "answer": llm_answer,
+                "citations": ""
+            }
+        
+        # 4. Safely extract unique page numbers (handles flat AND nested keys without KeyError)
+        pages = set()
+        for chunk in relevant_chunks:
+            # Check top-level key first
+            p = chunk.get("page_number")
+            
+            # Fallback to nested dictionary if present
+            if p is None and isinstance(chunk.get("metadata"), dict):
+                p = chunk["metadata"].get("page_number")
+                
+            pages.add(p if p is not None else 1)
+            
+        source_pages = sorted(list(pages))
+        citations_str = f"Sources: Pages {', '.join(map(str, source_pages))}"
+
         return {
             "question": request.question,
-            "top_k": request.top_k,
-            "retrieved_chunks": relevant_chunks
+            "answer": llm_answer,
+            "citations": citations_str
         }
         
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

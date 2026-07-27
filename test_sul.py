@@ -9,11 +9,11 @@ client = chromadb.PersistentClient(path=str(CHROMA_DB_DIR))
 
 # # --- Uncomment this block ONCE to wipe old test data, then comment it back out ---
 
-try:
-    client.delete_collection(name=COLLECTION_NAME)
-    print(f"🗑️  Deleted existing collection '{COLLECTION_NAME}'")
-except Exception:
-    print("No existing collection to delete.")
+# try:
+#     client.delete_collection(name=COLLECTION_NAME)
+#     print(f"🗑️  Deleted existing collection '{COLLECTION_NAME}'")
+# except Exception:
+#     print("No existing collection to delete.")
 
 # # ---------------------------------------------------------------------------------
 
