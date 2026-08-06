@@ -4,6 +4,7 @@ from typing import List, Dict, Any
 def chunk_text(
     pages: List[Dict[str, Any]],
     filename: str,
+    original_filename: str,          # NEW
     chunk_size: int = 1000,
     overlap: int = 200,
 ) -> List[Dict[str, Any]]:
@@ -35,6 +36,7 @@ def chunk_text(
             chunks.append({
                 "id": f"{filename}_p{page_number}_c{chunk_idx}",
                 "filename": filename,
+                "original_filename": original_filename,   # NEW
                 "page_number": page_number,
                 "chunk_index": chunk_idx,
                 "text": chunk_str,

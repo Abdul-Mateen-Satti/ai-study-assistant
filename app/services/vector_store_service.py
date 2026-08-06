@@ -31,17 +31,39 @@ def store_chunks(chunks: List[Dict[str, Any]]) -> None:
         ids.append(chunk["id"])
         embeddings.append(chunk["embedding"])
         documents.append(chunk["text"])
-        
         metadatas.append({
             "page_number": chunk["page_number"],
             "chunk_index": chunk["chunk_index"],
-            "filename": chunk.get("filename", "unknown")
+            "filename": chunk.get("filename", "unknown"),
+            "original_filename": chunk.get("original_filename", "unknown"),
         })
 
-    # Add to ChromaDB in one batch
     collection.add(
         ids=ids,
         embeddings=embeddings,
         documents=documents,
         metadatas=metadatas
     )
+
+    # DEBUG — remove after diagnosing
+    print(f"[DEBUG] Added {len(ids)} chunks. Collection now reports: {collection.count()} total items.")
+
+
+def list_documents() -> List[Dict[str, str]]:
+
+    """ 
+    Returns a deduplicated list of all documents currently stored,
+    as {filename, original_filename} pairs. 
+    """
+    all_data = collection.get(include=["metadatas"])
+
+    seen = {}
+    for meta in all_data["metadatas"]:
+        fname = meta.get("filename", "unknown")
+        if fname not in seen:
+            seen[fname] = {
+                "filename": fname,
+                "original_filename": meta.get("original_filename", "unknown"),
+            }
+
+    return list(seen.values())

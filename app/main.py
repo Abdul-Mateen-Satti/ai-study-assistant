@@ -11,8 +11,8 @@ from app.services.pdf_service import extract_text_from_pdf
 from app.services.chunking_service import chunk_text
 from app.services.embedding_service import generate_embeddings, get_embedding_model
 # NEW: Import the ChromaDB storage function
-from app.services.vector_store_service import store_chunks
-from app.services.retrieval_service import retrieve_relevant_chunks , store_chunks
+from app.services.vector_store_service import store_chunks , list_documents
+from app.services.retrieval_service import retrieve_relevant_chunks 
 from app.services.llm_service import generate_answer
 
 
@@ -80,6 +80,7 @@ async def upload_pdf(file: UploadFile):
         chunks = chunk_text(
             parsed_pages,
             filename=unique_filename,
+            original_filename=file.filename,
             chunk_size=1000,
             overlap=200,
         )
@@ -176,7 +177,19 @@ async def ask_question(request: AskRequest):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
     
+@app.get("/documents")
+async def get_documents():
+    """
+    Returns all distinct documents currently stored in the vector database.
+    """
+    try:
+        documents = list_documents()
+        return {"documents": documents}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 
