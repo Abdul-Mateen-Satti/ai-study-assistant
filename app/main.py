@@ -5,6 +5,7 @@ from pathlib import Path
 from fastapi import FastAPI, UploadFile, HTTPException, status
 from pydantic import BaseModel , Field
 from fastapi.staticfiles import StaticFiles
+from typing import Optional
 
 # Import your services
 from app.services.pdf_service import extract_text_from_pdf
@@ -114,6 +115,7 @@ async def upload_pdf(file: UploadFile):
 class AskRequest(BaseModel):
     question: str
     top_k: int = Field(default=5, ge=1, le=20)  # must be between 1 and 20
+    document_filename: Optional[str] = None  # the UUID filename, not original
 
 # ... (keep your existing endpoints like /upload here) ...
 
@@ -129,7 +131,8 @@ async def ask_question(request: AskRequest):
         # 1. Fetch matching chunks from ChromaDB
         relevant_chunks = retrieve_relevant_chunks(
             question=request.question, 
-            top_k=request.top_k
+            top_k=request.top_k,
+            document_filename=request.document_filename
         )
         
         # 2. Handle the case where no context is found

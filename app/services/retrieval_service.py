@@ -5,15 +5,19 @@ from app.services.vector_store_service import collection  # reuse the SAME colle
 
 # This function retrieves the most relevant chunks from ChromaDB based on the user's question.
 
-
-
-def retrieve_relevant_chunks(question: str, top_k: int = 5):
+def retrieve_relevant_chunks(question: str, top_k: int = 5, document_filename: str = None):
     try:
         question_embedding = generate_single_embedding(question)
-        results = collection.query(
-            query_embeddings=[question_embedding],
-            n_results=top_k
-        )
+
+        query_kwargs = {
+            "query_embeddings": [question_embedding],
+            "n_results": top_k,
+        }
+
+        if document_filename:
+            query_kwargs["where"] = {"filename": document_filename}
+
+        results = collection.query(**query_kwargs)
     except Exception as e:
         raise HTTPException(
             status_code=500,
@@ -28,7 +32,7 @@ def retrieve_relevant_chunks(question: str, top_k: int = 5):
             meta = metas[i] if i < len(metas) and isinstance(metas[i], dict) else {}
             relevant_chunks.append({
                 "text": docs[i],
-                "metadata": meta,   # keep the full metadata dict, matching what main.py expects
+                "metadata": meta,
             })
 
     return relevant_chunks
