@@ -1,130 +1,517 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Study Assistant</title>
-    <style>
-        /* A tiny bit of CSS just to keep it readable, no fancy frameworks */
-        body { font-family: sans-serif; max-width: 800px; margin: 40px auto; padding: 20px; line-height: 1.6; }
-        .section { border: 1px solid #ccc; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
-        button { padding: 8px 16px; cursor: pointer; }
-        input[type="text"] { width: 70%; padding: 8px; }
-        #loading { display: none; color: #0066cc; font-weight: bold; margin-top: 10px; }
-        #answer-box { display: none; background: #f9f9f9; padding: 15px; border-left: 4px solid #0066cc; margin-top: 15px; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Study Assistant</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --desk: #14201D;
+    --desk-deep: #0E1613;
+    --paper: #F4EEDF;
+    --paper-dim: #EAE2CC;
+    --ink: #1E2A22;
+    --ink-soft: #4B5A4F;
+    --parchment: #E9E2CE;
+    --parchment-dim: #92A092;
+    --brass: #C89A3C;
+    --brass-bright: #E0B65A;
+    --ribbon: #7C9473;
+    --ribbon-ink: #223326;
+    --rust: #B5533C;
+    --rule: rgba(30,42,34,0.14);
+    --rule-dark: rgba(233,226,206,0.16);
+    --serif: 'Newsreader', Georgia, serif;
+    --sans: 'IBM Plex Sans', system-ui, sans-serif;
+    --mono: 'IBM Plex Mono', 'Courier New', monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--desk);
+    background-image:
+      radial-gradient(ellipse 900px 500px at 50% -10%, rgba(200,154,60,0.09), transparent 60%);
+    color: var(--parchment);
+    font-family: var(--sans);
+    min-height: 100vh;
+    padding: 48px 20px 80px;
+  }
+
+  .wrap { max-width: 880px; margin: 0 auto; }
+
+  /* ---------- Header ---------- */
+  header { text-align: center; margin-bottom: 40px; }
+  .wordmark {
+    font-family: var(--serif);
+    font-style: italic;
+    font-weight: 500;
+    font-size: clamp(2rem, 5vw, 2.75rem);
+    color: var(--parchment);
+    margin: 0;
+    letter-spacing: 0.01em;
+  }
+  .rule {
+    width: 64px; height: 2px; background: var(--brass);
+    margin: 14px auto; border: none;
+  }
+  .tagline {
+    font-size: 0.92rem; color: var(--parchment-dim);
+    font-family: var(--mono); letter-spacing: 0.03em;
+  }
+
+  /* ---------- Paper card ---------- */
+  .card {
+    background: var(--paper);
+    color: var(--ink);
+    border-radius: 3px;
+    box-shadow: 0 18px 40px -14px rgba(0,0,0,0.55), 0 1px 0 rgba(255,255,255,0.4) inset;
+    padding: 26px 28px;
+    margin-bottom: 28px;
+    position: relative;
+  }
+  .card::before {
+    content: "";
+    position: absolute; left: 0; top: 18px; bottom: 18px; width: 3px;
+    background: var(--brass); border-radius: 0 2px 2px 0;
+    opacity: 0.85;
+  }
+  .card-label {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    margin: 0 0 14px;
+  }
+
+  /* ---------- Shelf: upload + doc cards ---------- */
+  .dropzone {
+    border: 1.5px dashed var(--ink-soft);
+    border-radius: 3px;
+    padding: 18px;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 14px; flex-wrap: wrap;
+    background: rgba(30,42,34,0.03);
+  }
+  .dropzone-text { font-size: 0.95rem; color: var(--ink-soft); }
+  .dropzone-text strong { color: var(--ink); font-weight: 600; }
+
+  input[type="file"] { display: none; }
+
+  .btn {
+    font-family: var(--sans);
+    font-weight: 600;
+    font-size: 0.88rem;
+    border: none;
+    border-radius: 3px;
+    padding: 10px 18px;
+    cursor: pointer;
+    background: var(--brass);
+    color: var(--desk-deep);
+    transition: background 0.15s ease, transform 0.1s ease;
+  }
+  .btn:hover:not(:disabled) { background: var(--brass-bright); }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-ghost {
+    background: transparent;
+    color: var(--ink);
+    border: 1.5px solid var(--ink-soft);
+  }
+  .btn-ghost:hover:not(:disabled) { border-color: var(--ink); background: rgba(30,42,34,0.05); }
+
+  .status-line {
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    margin-top: 12px;
+    min-height: 1.2em;
+  }
+  .status-line.ok { color: #2F6B45; }
+  .status-line.err { color: var(--rust); }
+  .status-line.pending { color: var(--ink-soft); }
+
+  /* Document index cards */
+  .doc-row {
+    display: flex; gap: 10px; flex-wrap: wrap;
+    margin-top: 18px;
+  }
+  .doc-card {
+    font-family: var(--sans);
+    background: var(--paper-dim);
+    border: 1.5px solid transparent;
+    border-radius: 3px;
+    padding: 9px 14px;
+    font-size: 0.85rem;
+    cursor: pointer;
+    color: var(--ink-soft);
+    transition: all 0.15s ease;
+    max-width: 220px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .doc-card:hover { border-color: var(--ink-soft); }
+  .doc-card.active {
+    background: var(--paper);
+    border-color: var(--brass);
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: 0 3px 0 -1px var(--brass);
+  }
+  .doc-card .dot {
+    display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--ribbon); margin-right: 8px; vertical-align: middle;
+  }
+  .empty-note {
+    font-family: var(--serif); font-style: italic;
+    color: var(--ink-soft); font-size: 0.95rem; margin-top: 14px;
+  }
+
+  /* ---------- Notebook: ask + history ---------- */
+  .ask-row { display: flex; gap: 10px; margin-top: 4px; }
+  .ask-row input[type="text"] {
+    flex: 1;
+    font-family: var(--serif);
+    font-size: 1.05rem;
+    padding: 12px 14px;
+    border: 1.5px solid var(--rule);
+    border-radius: 3px;
+    background: #fff;
+    color: var(--ink);
+  }
+  .ask-row input[type="text"]:focus,
+  .doc-card:focus-visible,
+  .btn:focus-visible {
+    outline: 2.5px solid var(--brass);
+    outline-offset: 2px;
+  }
+
+  details.advanced { margin-top: 14px; }
+  details.advanced summary {
+    font-family: var(--mono); font-size: 0.78rem; letter-spacing: 0.06em;
+    text-transform: uppercase; color: var(--ink-soft); cursor: pointer;
+  }
+  .advanced-body {
+    margin-top: 10px; display: flex; align-items: center; gap: 10px;
+    font-family: var(--mono); font-size: 0.82rem; color: var(--ink-soft);
+  }
+  .advanced-body input[type="number"] {
+    width: 56px; font-family: var(--mono); padding: 5px 7px;
+    border: 1px solid var(--rule); border-radius: 3px;
+  }
+
+  /* Q&A history entries */
+  .entries { margin-top: 26px; display: flex; flex-direction: column; gap: 20px; }
+  .entry {
+    border-top: 1px solid var(--rule);
+    padding-top: 18px;
+  }
+  .entry .q {
+    font-family: var(--serif); font-style: italic; font-weight: 500;
+    font-size: 1.08rem; color: var(--ink); margin: 0 0 10px;
+  }
+  .entry .q::before { content: "Q — "; color: var(--brass); font-style: normal; font-weight: 600; }
+  .entry .a {
+    font-family: var(--sans); font-size: 0.96rem; line-height: 1.6;
+    color: var(--ink); white-space: pre-wrap; margin: 0;
+  }
+  .entry .a.refusal { color: var(--ink-soft); font-style: italic; }
+  .entry .scope {
+    font-family: var(--mono); font-size: 0.72rem; color: var(--ink-soft);
+    margin-top: 8px; letter-spacing: 0.02em;
+  }
+
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .tab {
+    font-family: var(--mono); font-size: 0.76rem; font-weight: 500;
+    background: var(--ribbon); color: var(--ribbon-ink);
+    padding: 4px 10px 5px; border-radius: 2px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.18);
+    position: relative;
+  }
+  .tab:nth-child(odd) { transform: rotate(-2deg); }
+  .tab:nth-child(even) { transform: rotate(1.4deg); }
+  .tab.not-found { background: var(--rust); color: #FBEAE3; }
+
+  .loading-line {
+    font-family: var(--mono); font-size: 0.85rem; color: var(--brass);
+    margin-top: 14px; display: none;
+  }
+  .loading-line.show { display: block; }
+
+  footer {
+    text-align: center; margin-top: 40px;
+    font-family: var(--mono); font-size: 0.72rem; color: var(--parchment-dim);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+
+  @media (max-width: 560px) {
+    .ask-row { flex-direction: column; }
+    .card { padding: 20px; }
+  }
+</style>
 </head>
 <body>
 
-    <h1>📚 AI Study Assistant</h1>
+<div class="wrap">
 
-    <!-- Upload Section -->
-    <div class="section">
-        <h2>1. Upload Document</h2>
-        <input type="file" id="pdf-upload" accept=".pdf">
-        <button onclick="uploadPDF()">Upload</button>
-        <p id="upload-status"></p>
+  <header>
+    <h1 class="wordmark">The Study Desk</h1>
+    <hr class="rule">
+    <p class="tagline">upload · ask · cite</p>
+  </header>
+
+  <!-- ===== The Shelf ===== -->
+  <section class="card" aria-label="Document shelf">
+    <p class="card-label">The Shelf</p>
+
+    <div class="dropzone">
+      <div class="dropzone-text">
+        <strong id="chosen-file-name">No file chosen</strong><br>
+        <span>PDF only, up to 3MB</span>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <label class="btn btn-ghost" for="pdf-upload">Choose PDF</label>
+        <button class="btn" id="upload-btn" onclick="uploadPDF()" disabled>Add to shelf</button>
+      </div>
+      <input type="file" id="pdf-upload" accept=".pdf">
     </div>
 
-    <!-- Ask Section -->
-    <div class="section">
-        <h2>2. Ask a Question</h2>
-        <input type="text" id="question-input" placeholder="What is the plagiarism policy?">
-        <button onclick="askQuestion()">Ask</button>
-        
-        <div id="loading">🤔 Thinking... searching the document...</div>
-        
-        <div id="answer-box">
-            <h3>Answer:</h3>
-            <p id="answer-text"></p>
-            <p id="citations-text" style="font-size: 0.9em; color: #555; font-style: italic;"></p>
-        </div>
+    <p class="status-line" id="upload-status" aria-live="polite"></p>
+
+    <div id="doc-row" class="doc-row" aria-live="polite"></div>
+  </section>
+
+  <!-- ===== The Notebook ===== -->
+  <section class="card" aria-label="Ask a question">
+    <p class="card-label">The Notebook</p>
+
+    <div class="ask-row">
+      <input type="text" id="question-input" placeholder="What is the plagiarism policy?" onkeydown="if(event.key==='Enter') askQuestion()">
+      <button class="btn" id="ask-btn" onclick="askQuestion()">Ask</button>
     </div>
 
-    <script>
-        // --- UPLOAD LOGIC ---
-        async function uploadPDF() {
-            const fileInput = document.getElementById('pdf-upload');
-            const statusText = document.getElementById('upload-status');
-            
-            if (fileInput.files.length === 0) {
-                statusText.innerText = "❌ Please select a file first.";
-                return;
-            }
+    <details class="advanced">
+      <summary>Advanced</summary>
+      <div class="advanced-body">
+        <label for="top-k-input">Chunks to retrieve (top_k):</label>
+        <input type="number" id="top-k-input" min="1" max="20" value="5">
+      </div>
+    </details>
 
-            statusText.innerText = "⏳ Uploading and processing chunks...";
-            
-            // Build the FormData object exactly how Swagger UI does it for a file upload
-            const formData = new FormData();
-            formData.append("file", fileInput.files[0]);
+    <p class="loading-line" id="ask-loading">Turning pages…</p>
+    <p class="status-line err" id="ask-error" aria-live="polite"></p>
 
-            try {
-                // Call our local FastAPI endpoint
-                const response = await fetch('/upload', {
-                    method: 'POST',
-                    body: formData
-                });
-                
-                const result = await response.json();
+    <div class="entries" id="entries">
+      <p class="empty-note" id="entries-empty">Ask something once you've added a document to the shelf.</p>
+    </div>
+  </section>
 
-                if (response.ok) {
-                    statusText.innerText = `✅ Success! Stored ${result.chunks_stored} chunks from ${result.original_filename}.`;
-                } else {
-                    statusText.innerText = `❌ Error: ${result.detail}`;
-                }
-            } catch (error) {
-                statusText.innerText = `❌ Network Error: ${error.message}`;
-            }
-        }
+  <footer>AI Study Assistant — built with FastAPI, ChromaDB &amp; RAG</footer>
 
-        // --- ASK LOGIC ---
-        async function askQuestion() {
-            const questionInput = document.getElementById('question-input').value;
-            const loadingIndicator = document.getElementById('loading');
-            const answerBox = document.getElementById('answer-box');
-            const answerText = document.getElementById('answer-text');
-            const citationsText = document.getElementById('citations-text');
+</div>
 
-            if (!questionInput.trim()) {
-                alert("Please enter a question.");
-                return;
-            }
+<script>
+  let selectedDocument = null; // null = search all documents
 
-            // Reset UI
-            answerBox.style.display = "none";
-            loadingIndicator.style.display = "block";
+  // ---------- File chooser ----------
+  document.getElementById('pdf-upload').addEventListener('change', (e) => {
+    const nameEl = document.getElementById('chosen-file-name');
+    const uploadBtn = document.getElementById('upload-btn');
+    if (e.target.files.length > 0) {
+      nameEl.textContent = e.target.files[0].name;
+      uploadBtn.disabled = false;
+    } else {
+      nameEl.textContent = "No file chosen";
+      uploadBtn.disabled = true;
+    }
+  });
 
-            try {
-                // Call our local FastAPI endpoint with JSON data
-                const response = await fetch('/ask', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ 
-                        question: questionInput, 
-                        top_k: 5 
-                    })
-                });
+  // ---------- Upload ----------
+  async function uploadPDF() {
+    const fileInput = document.getElementById('pdf-upload');
+    const statusEl = document.getElementById('upload-status');
+    const uploadBtn = document.getElementById('upload-btn');
 
-                const result = await response.json();
-                
-                // Hide loading, show results
-                loadingIndicator.style.display = "none";
-                answerBox.style.display = "block";
+    if (fileInput.files.length === 0) {
+      statusEl.textContent = "Choose a file first.";
+      statusEl.className = "status-line err";
+      return;
+    }
 
-                if (response.ok) {
-                    answerText.innerText = result.answer;
-                    citationsText.innerText = result.citations ? result.citations : "";
-                } else {
-                    answerText.innerText = `❌ Error: ${result.detail}`;
-                    citationsText.innerText = "";
-                }
-            } catch (error) {
-                loadingIndicator.style.display = "none";
-                answerBox.style.display = "block";
-                answerText.innerText = `❌ Network Error: ${error.message}`;
-                citationsText.innerText = "";
-            }
-        }
-    </script>
+    uploadBtn.disabled = true;
+    statusEl.textContent = "Filing this in…";
+    statusEl.className = "status-line pending";
+
+    const formData = new FormData();
+    formData.append("file", fileInput.files[0]);
+
+    try {
+      const response = await fetch('/upload', { method: 'POST', body: formData });
+      const result = await response.json();
+
+      if (response.ok) {
+        const chunkCount = result.chunks_stored ?? result.total_chunks ?? "?";
+        statusEl.textContent = `Filed "${result.original_filename}" — ${chunkCount} chunks stored.`;
+        statusEl.className = "status-line ok";
+        fileInput.value = "";
+        document.getElementById('chosen-file-name').textContent = "No file chosen";
+        await loadDocuments();
+      } else {
+        statusEl.textContent = `Error: ${result.detail}`;
+        statusEl.className = "status-line err";
+      }
+    } catch (error) {
+      statusEl.textContent = `Network error: ${error.message}`;
+      statusEl.className = "status-line err";
+    } finally {
+      uploadBtn.disabled = fileInput.files.length === 0;
+    }
+  }
+
+  // ---------- Document list ----------
+  async function loadDocuments() {
+    const row = document.getElementById('doc-row');
+    try {
+      const response = await fetch('/documents');
+      const result = await response.json();
+      const docs = result.documents || [];
+
+      row.innerHTML = "";
+
+      if (docs.length === 0) {
+        row.innerHTML = '<p class="empty-note">Your shelf is empty — add a PDF to begin.</p>';
+        selectedDocument = null;
+        return;
+      }
+
+      // "All documents" card
+      const allCard = makeDocCard("All documents", null);
+      row.appendChild(allCard);
+
+      // one card per distinct document
+      docs.forEach(doc => {
+        row.appendChild(makeDocCard(doc.original_filename, doc.filename));
+      });
+
+      highlightSelectedCard();
+    } catch (error) {
+      row.innerHTML = `<p class="empty-note">Could not load the shelf: ${error.message}</p>`;
+    }
+  }
+
+  function makeDocCard(label, filenameValue) {
+    const card = document.createElement('button');
+    card.className = 'doc-card';
+    card.type = 'button';
+    card.setAttribute('data-filename', filenameValue ?? "");
+    card.innerHTML = `<span class="dot"></span>${label}`;
+    card.onclick = () => {
+      selectedDocument = filenameValue;
+      highlightSelectedCard();
+    };
+    return card;
+  }
+
+  function highlightSelectedCard() {
+    document.querySelectorAll('.doc-card').forEach(card => {
+      const val = card.getAttribute('data-filename') || null;
+      card.classList.toggle('active', val === selectedDocument);
+    });
+  }
+
+  // ---------- Ask ----------
+  async function askQuestion() {
+    const input = document.getElementById('question-input');
+    const question = input.value.trim();
+    const askBtn = document.getElementById('ask-btn');
+    const loading = document.getElementById('ask-loading');
+    const errorEl = document.getElementById('ask-error');
+    const topK = parseInt(document.getElementById('top-k-input').value, 10) || 5;
+
+    if (!question) {
+      errorEl.textContent = "Type a question first.";
+      return;
+    }
+
+    errorEl.textContent = "";
+    askBtn.disabled = true;
+    loading.classList.add('show');
+
+    try {
+      const response = await fetch('/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          question: question,
+          top_k: topK,
+          document_filename: selectedDocument
+        })
+      });
+
+      const result = await response.json();
+      loading.classList.remove('show');
+      askBtn.disabled = false;
+
+      if (!response.ok) {
+        errorEl.textContent = `Error: ${result.detail}`;
+        return;
+      }
+
+      addEntry(question, result.answer, result.citations);
+      input.value = "";
+    } catch (error) {
+      loading.classList.remove('show');
+      askBtn.disabled = false;
+      errorEl.textContent = `Network error: ${error.message}`;
+    }
+  }
+
+  function addEntry(question, answer, citations) {
+    const container = document.getElementById('entries');
+    const emptyNote = document.getElementById('entries-empty');
+    if (emptyNote) emptyNote.remove();
+
+    const isRefusal = !citations;
+    const entry = document.createElement('div');
+    entry.className = 'entry';
+
+    let tabsHtml = "";
+    if (isRefusal) {
+      tabsHtml = `<div class="tabs"><span class="tab not-found">not in document</span></div>`;
+    } else {
+      const pageNumbers = (citations.match(/\d+/g) || []);
+      tabsHtml = `<div class="tabs">` +
+        pageNumbers.map(p => `<span class="tab">p. ${p}</span>`).join("") +
+        `</div>`;
+    }
+
+    entry.innerHTML = `
+      <p class="q">${escapeHtml(question)}</p>
+      <p class="a ${isRefusal ? 'refusal' : ''}">${escapeHtml(answer)}</p>
+      ${tabsHtml}
+    `;
+
+    container.prepend(entry);
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  // ---------- Init ----------
+  loadDocuments();
+</script>
+
 </body>
 </html>
